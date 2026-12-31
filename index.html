@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Ma fiche Dubourg</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="../stan/icon.png">
+<link rel="apple-touch-icon" href="../stan/icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Ma fiche">
+<meta name="theme-color" content="#529C33">
+<style>html,body{margin:0;height:100%;background:#fff}iframe{position:fixed;inset:0;width:100%;height:100%;border:0;padding-top:env(safe-area-inset-top)}form{max-width:340px;margin:18vh auto 0;padding:20px;font:17px Arial;color:#1E3A14}form img{width:84px;border-radius:16px}input,button{box-sizing:border-box;width:100%;min-height:50px;font-size:18px;border-radius:10px;margin-top:10px}input{border:1px solid #9aa892;padding:0 12px}button{border:0;background:#529C33;color:#fff;font-weight:700}[hidden]{display:none}</style>
+</head>
+<body>
+<iframe id="app" hidden title="Fiche journalière" allow="camera; microphone"></iframe>
+<form id="f" hidden><img src="../stan/icon.png" alt="Dubourg"><p><label for="c">Entrez le code donné par Vincent. Il n'est demandé qu'une fois.</label></p><input id="c" autocomplete="off" autocapitalize="none" spellcheck="false" required><button>Ouvrir</button></form>
+<script>
+// Le code n'est pas écrit dans cette page, qui est publique : il est saisi une fois et reste sur le téléphone.
+(function(){
+ const URL_APPLI='https://script.google.com/macros/s/AKfycbwQm627DglMmiPbxRTSfsBqMKOmw_h7QC5uU9dzINZripUlBL7xI9N2StTitekIT5cB/exec',f=document.getElementById('f'),a=document.getElementById('app');let k='';
+ const ouvrir=()=>{f.hidden=true;a.hidden=false;a.src=URL_APPLI+'?k='+encodeURIComponent(k)};
+ try{k=localStorage.getItem('ouvriers-code')||''}catch(e){}
+ f.addEventListener('submit',e=>{e.preventDefault();k=document.getElementById('c').value.trim().toLowerCase();if(!k)return;try{localStorage.setItem('ouvriers-code',k)}catch(x){}ouvrir()});
+ // Code refusé par l'appli : on le redemande
+ window.addEventListener('message',e=>{if(e.data&&e.data.ouvriersCode==='refuse'){try{localStorage.removeItem('ouvriers-code')}catch(x){}a.hidden=true;f.hidden=false;document.querySelector('label').textContent="Ce code n'est pas le bon. Vérifiez-le et réessayez."}});
+ if(k)ouvrir();else f.hidden=false;
+})();
+</script>
+<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js");</script>
+<script>
+// Dictée pour l'appli : la page principale a le droit au micro, elle renvoie le texte à la fiche.
+(function(){
+ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let rec=null,cur=null,src=null;
+ function send(m){try{src&&src.postMessage(Object.assign({id:cur},m),'*')}catch(e){}}
+ window.addEventListener('message',e=>{const d=e.data;if(!d||!d.stanDicter)return;
+  if(d.stanDicter==='stop'){if(rec&&cur===d.id){try{rec.stop()}catch(x){}}return}
+  if(d.stanDicter!=='start')return;
+  if(rec){try{rec.abort()}catch(x){}rec=null}
+  src=e.source;cur=d.id;
+  if(!SR){send({stanDicter:'erreur',err:'absent'});return}
+  send({stanDicter:'ok'});
+  const r=new SR();rec=r;r.lang='fr-FR';r.continuous=true;r.interimResults=false;
+  r.onresult=ev=>{for(let i=ev.resultIndex;i<ev.results.length;i++)if(ev.results[i].isFinal)send({stanDicter:'texte',texte:ev.results[i][0].transcript})};
+  r.onerror=ev=>send({stanDicter:'erreur',err:ev.error});
+  r.onend=()=>{if(rec===r){send({stanDicter:'fin'});rec=null}};
+  try{r.start()}catch(x){send({stanDicter:'erreur',err:'start'})}
+ });
+})();
+</script>
+</body>
+</html>
